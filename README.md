@@ -78,3 +78,9 @@ Tested the application in a virtual environment. The original tests had 32 passe
 - Added GitHub Actions to install dependencies and run tests on pushes and pull requests. Checked the first run and all tests passed.
 - Added Docker and Compose with Gunicorn, debug mode off, and a non-root user. Built it, checked 11 API requests on port 8001, and verified shutdown.
 - Added `/health` and a regression test. All 119 tests passed. Rebuilt the container and checked that Docker reported it as healthy and `/health` returned 200 on port 8001.
+
+These fixes make filtering and lookups return the right results and stop bad data or broken evolution chains from causing crashes or endless requests. The tests and CI help catch problems when code changes. Docker keeps setup consistent and runs the app without root access or Flask debug mode.
+
+CI evidence: [all 119 tests passed for commit `72e7a3b`](https://github.com/ethandrew2000/2026-IT4200-Final/actions/runs/48647233055).
+
+Known limitations: Pokemon are stored in memory, so added records are lost when the app restarts. Gunicorn uses one worker so requests share that data. `/health` checks that the API responds, not that every endpoint works. Running `python app.py` uses Flask's development server; Docker uses Gunicorn.
