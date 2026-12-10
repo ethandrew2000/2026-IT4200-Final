@@ -49,3 +49,4 @@ Tested the application in a virtual environment. The original tests had 32 passe
 - Fixed the Bug endpoint, type filtering, and case-sensitive name lookup.
 - Added POST validation and checks for missing evolution references and cycles.
 - Added regression tests for these fixes. All tests now pass.
+- Added GitHub Actions to install dependencies and run tests on pushes and pull requests. Checked the first run and all tests passed.
