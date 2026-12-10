@@ -5,6 +5,14 @@ from areas import AREAS
 
 app = Flask(__name__)
 
+TYPE_NAMES = {
+    name.lower(): name for name in (
+        "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting",
+        "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost",
+        "Dragon", "Dark", "Steel", "Fairy",
+    )
+}
+
 POKEMON = [
     {"id": 1, "name": "Bulbasaur", "types": ["Grass", "Poison"], "hp": 45, "attack": 49, "defense": 49, "speed": 45, "evolves_to": 2},
     {"id": 2, "name": "Ivysaur", "types": ["Grass", "Poison"], "hp": 60, "attack": 62, "defense": 63, "speed": 60, "evolves_to": 3},
@@ -69,6 +77,23 @@ def total_stats(pokemon):
     return pokemon["hp"] + pokemon["attack"] + pokemon["defense"] + pokemon["speed"]
 
 
+def build_evolution_chain(pokemon):
+    chain = []
+    visited = set()
+    current = pokemon
+    while True:
+        visited.add(current["id"])
+        chain.append(current["name"])
+        next_id = current["evolves_to"]
+        if next_id is None:
+            return chain
+        if next_id in visited:
+            raise ValueError("Evolution chain contains a cycle")
+        current = find_by_id(next_id)
+        if current is None:
+            raise ValueError(f"Evolution target with id {next_id} not found")
+
+
 @app.route("/")
 def home():
     return jsonify({
@@ -85,13 +110,15 @@ def list_pokemon():
     type_filter = request.args.get("type")
     results = POKEMON
     if type_filter:
-        results = [p for p in POKEMON if p["types"][0].lower() == type_filter.lower()]
+        results = [p for p in POKEMON if any(
+            pokemon_type.lower() == type_filter.lower() for pokemon_type in p["types"]
+        )]
     return jsonify({"count": len(results), "pokemon": results})
 
 
 @app.route("/pokemon/bug", methods=["GET"])
 def bug_pokemon():
-    results = [p for p in POKEMON if "Bug" in p["type"]]
+    results = [p for p in POKEMON if "Bug" in p["types"]]
     return jsonify({"count": len(results), "pokemon": results})
 
 
@@ -106,7 +133,7 @@ def get_pokemon(pokemon_id):
 @app.route("/pokemon/name/<name>", methods=["GET"])
 def get_pokemon_by_name(name):
     for pokemon in POKEMON:
-        if pokemon["name"] == name:
+        if pokemon["name"].casefold() == name.casefold():
             return jsonify(pokemon)
     return jsonify({"error": f"Pokemon named {name} not found"}), 404
 
@@ -116,11 +143,10 @@ def get_evolution(pokemon_id):
     pokemon = find_by_id(pokemon_id)
     if pokemon is None:
         return jsonify({"error": f"Pokemon with id {pokemon_id} not found"}), 404
-    chain = [pokemon["name"]]
-    current = pokemon
-    while current["evolves_to"] is not None:
-        current = find_by_id(current["evolves_to"])
-        chain.append(current["name"])
+    try:
+        chain = build_evolution_chain(pokemon)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 409
     return jsonify({"id": pokemon_id, "chain": chain})
 
 
@@ -194,22 +220,47 @@ def add_pokemon():
     data = request.get_json(silent=True)
     if data is None:
         return jsonify({"error": "Request body must be JSON"}), 400
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
     required = ["id", "name", "types", "hp", "attack", "defense", "speed"]
     missing = [field for field in required if field not in data]
     if missing:
         return jsonify({"error": "Missing required fields", "missing": missing}), 400
+
+    errors = {}
+    if type(data["id"]) is not int or data["id"] <= 0:
+        errors["id"] = "Must be a positive integer"
+    if not isinstance(data["name"], str) or not data["name"].strip():
+        errors["name"] = "Must be a nonempty string"
+    if not isinstance(data["types"], list) or not data["types"]:
+        errors["types"] = "Must be a nonempty list of Pokemon types"
+    elif any(not isinstance(value, str) or value.strip().lower() not in TYPE_NAMES
+             for value in data["types"]):
+        errors["types"] = "Each type must be a recognized Pokemon type"
+    for field in ("hp", "attack", "defense", "speed"):
+        if type(data[field]) is not int or data[field] < 0:
+            errors[field] = "Must be a nonnegative integer"
+    evolves_to = data.get("evolves_to")
+    if evolves_to is not None and (type(evolves_to) is not int or evolves_to <= 0):
+        errors["evolves_to"] = "Must be null or a positive integer"
+    if errors:
+        return jsonify({"error": "Invalid Pokemon data", "details": errors}), 400
     if find_by_id(data["id"]) is not None:
         return jsonify({"error": f"Pokemon with id {data['id']} already exists"}), 409
     pokemon = {
         "id": data["id"],
-        "name": data["name"],
-        "types": data["types"],
+        "name": data["name"].strip(),
+        "types": [TYPE_NAMES[value.strip().lower()] for value in data["types"]],
         "hp": data["hp"],
         "attack": data["attack"],
         "defense": data["defense"],
         "speed": data["speed"],
-        "evolves_to": data.get("evolves_to"),
+        "evolves_to": evolves_to,
     }
+    try:
+        build_evolution_chain(pokemon)
+    except ValueError as error:
+        return jsonify({"error": str(error), "field": "evolves_to"}), 400
     POKEMON.append(pokemon)
     return jsonify(pokemon), 201
 
