@@ -29,6 +29,7 @@ pytest
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/` | Welcome message and list of endpoints |
+| GET | `/health` | Returns `{"status":"ok"}` with HTTP 200 to check that the API is responding |
 | GET | `/pokemon` | All Pokemon, optionally filtered with `?type=` |
 | GET | `/pokemon/bug` | All Bug type Pokemon |
 | GET | `/pokemon/<id>` | One Pokemon by id |
@@ -42,6 +43,31 @@ pytest
 | GET | `/battle?first=<id>&second=<id>` | Compare two Pokemon by stat total |
 | POST | `/pokemon` | Add a Pokemon |
 
+## Run with Docker
+
+Install Docker Desktop and start it with Linux containers enabled. From the project directory, build and start the app:
+
+```powershell
+docker compose up --build -d
+```
+
+Open http://127.0.0.1:8000/. If port 8000 is already in use, set a different host port before starting:
+
+```powershell
+$env:API_PORT = '8001'
+docker compose up --build -d
+```
+
+Then open http://127.0.0.1:8001/.
+
+Docker checks `/health` to see if the API is responding. The health check is defined in the Dockerfile and used by Compose.
+
+To stop the app and remove its container and network:
+
+```powershell
+docker compose down
+```
+
 ## Final Improvements
 
 Tested the application in a virtual environment. The original tests had 32 passes and 2 failures.
@@ -50,3 +76,5 @@ Tested the application in a virtual environment. The original tests had 32 passe
 - Added POST validation and checks for missing evolution references and cycles.
 - Added regression tests for these fixes. All tests now pass.
 - Added GitHub Actions to install dependencies and run tests on pushes and pull requests. Checked the first run and all tests passed.
+- Added Docker and Compose with Gunicorn, debug mode off, and a non-root user. Built it, checked 11 API requests on port 8001, and verified shutdown.
+- Added `/health` and a regression test. All 119 tests passed. Rebuilt the container and checked that Docker reported it as healthy and `/health` returned 200 on port 8001.

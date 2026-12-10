@@ -1,0 +1,7 @@
+name: it4200-pokemon-api
+
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
